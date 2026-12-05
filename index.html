@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VastraTrace — Textile Billing & Lining Traceability ERP</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Libre Barcode 39 for authentic barcode visuals -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Libre+Barcode+39+Text&display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+            barcode: ['"Libre Barcode 39 Text"', 'cursive'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .barcode-font {
+      font-family: 'Libre Barcode 39 Text', cursive;
+      font-size: 2.35rem;
+      line-height: 1;
+      letter-spacing: 1px;
+    }
+    /* Custom scrollbar for clean tables */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #receiptPrintArea, #receiptPrintArea * {
+        visibility: visible;
+      }
+      #receiptPrintArea {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white;
+        padding: 20px;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation & Hero Barcode/Invoice Scanner Header -->
+  <header class="bg-slate-900 text-white shadow-lg border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between py-3.5 gap-3">
+        <!-- Brand Logo -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-md shadow-indigo-500/20">
+              <i class="fa-solid fa-scissors text-white text-lg"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">VastraTrace</h1>
+                <span id="dbStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  Connecting DB...
+                </span>
+              </div>
+              <p class="text-xs text-slate-400">Textile POS, Tailoring &amp; Lining Batch Traceability</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Global Instant Barcode / Invoice Number Lookup Bar -->
+        <div class="flex-1 max-w-2xl">
+          <form id="globalTraceForm" class="relative flex items-center">
+            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-indigo-400">
+              <i class="fa-solid fa-barcode text-lg"></i>
+            </div>
+            <input
+              type="text"
+              id="globalSearchInput"
+              placeholder="Scan Barcode or Type Unique Invoice No. (e.g., LIN-8841 or BILL-1001)..."
+              class="w-full pl-11 pr-28 py-2.5 bg-slate-800/90 border border-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 rounded-xl text-sm text-white placeholder-slate-400 font-mono uppercase transition"
+              autocomplete="off"
+            />
+            <button
+              type="submit"
+              class="absolute right-1.5 px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-xs sm:text-sm font-semibold rounded-lg transition flex items-center gap-1.5 shadow"
+            >
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <span>Trace</span>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Primary Navigation Tabs -->
+      <nav class="flex overflow-x-auto gap-1 pt-1 pb-0 border-t border-slate-800/80 no-scrollbar" aria-label="Tabs">
+        <button data-tab="trace" class="tab-btn active-tab group inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-indigo-400 text-white whitespace-nowrap transition">
+          <i class="fa-solid fa-qrcode text-indigo-400"></i>
+          <span>Invoice &amp; Faulty Trace</span>
+        </button>
+        <button data-tab="billing" class="tab-btn inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap transition">
+          <i class="fa-solid fa-file-invoice-dollar"></i>
+          <span>New Customer Bill &amp; Tailoring</span>
+        </button>
+        <button data-tab="lining" class="tab-btn inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap transition">
+          <i class="fa-solid fa-layer-group"></i>
+          <span>Supplier Lining Purchase</span>
+        </button>
+        <button data-tab="ledger" class="tab-btn inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap transition">
+          <i class="fa-solid fa-table-list"></i>
+          <span>All Bills &amp; Stock Ledger</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- KPI Summary Strip (Always Visible for Instant Shop Awareness) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Units Served / Sold</p>
+          <p id="kpiUnitsServed" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1 tabular-nums">0</p>
+          <p class="text-xs text-slate-500 mt-0.5">Garments &amp; fabrics billed</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg">
+          <i class="fa-solid fa-shirt"></i>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Billing Revenue</p>
+          <p id="kpiTotalRevenue" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1 tabular-nums">₹0</p>
+          <p id="kpiBillCount" class="text-xs text-slate-500 mt-0.5">Across 0 invoices</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+          <i class="fa-solid fa-indian-rupee-sign"></i>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Lining Stock (Meters)</p>
+          <p id="kpiLiningStock" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1 tabular-nums">0 m</p>
+          <p id="kpiBatchCount" class="text-xs text-slate-500 mt-0.5">From 0 supplier invoices</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
+          <i class="fa-solid fa-scroll"></i>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-rose-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-rose-600 uppercase tracking-wider">Faulty Lining Batches</p>
+          <p id="kpiFaultyCount" class="text-2xl sm:text-3xl font-extrabold text-rose-600 mt-1 tabular-nums">0</p>
+          <p class="text-xs text-slate-500 mt-0.5">Flagged for vendor return</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: UNIQUE INVOICE / BARCODE TRACEABILITY & FAULTY CHECK (HERO)  -->
+    <!-- =================================================================== -->
+    <section id="tab-trace" class="tab-panel space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7">
+        <div class="max-w-3xl">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 mb-3">
+            <i class="fa-solid fa-shield-halved"></i> Instant Barcode &amp; Unique Invoice Recall
+          </span>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Trace Lining Supplier or Customer Garment by Invoice No.</h2>
+          <p class="text-sm text-slate-600 mt-1">
+            Enter or scan any <strong>Supplier Lining Invoice Barcode</strong> (to check which shop supplied faulty lining and which customer dresses used it) or a <strong>Customer Bill Number</strong> (to inspect dress color, sequined/plain fabric, and trace back its lining vendor).
+          </p>
+        </div>
+
+        <!-- Dedicated Large Search Box -->
+        <form id="heroTraceForm" class="mt-5 flex flex-col sm:flex-row gap-3">
+          <div class="relative flex-1">
+            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+              <i class="fa-solid fa-barcode text-xl"></i>
+            </div>
+            <input
+              type="text"
+              id="heroSearchInput"
+              placeholder="Type or Scan Invoice No. (e.g., LIN-8841, LIN-9012, BILL-1001, BILL-1002)"
+              class="w-full pl-12 pr-4 py-3.5 bg-slate-50 border-2 border-slate-200 focus:border-indigo-600 focus:bg-white rounded-xl text-base font-mono uppercase text-slate-900 outline-none transition"
+            />
+          </div>
+          <button
+            type="submit"
+            class="px-6 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <span>Retrieve Invoice Details</span>
+          </button>
+        </form>
+
+        <!-- Quick Sample Barcode Chips for One-Click Testing -->
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider mr-1">Quick Test Barcodes:</span>
+          <div id="quickBarcodeChips" class="flex flex-wrap gap-2">
+            <!-- Populated dynamically from saved records -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic Trace Result Output Area -->
+      <div id="traceResultContainer" class="space-y-6">
+        <!-- Initial Helpful Guide State -->
+        <div class="bg-gradient-to-br from-slate-50 to-indigo-50/40 rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+          <div class="w-14 h-14 rounded-2xl bg-white shadow-sm border border-slate-200 flex items-center justify-center mx-auto text-indigo-600 text-2xl mb-3">
+            <i class="fa-solid fa-barcode"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-800">Ready to Scan or Search Any Invoice Number</h3>
+          <p class="text-sm text-slate-600 max-w-lg mx-auto mt-1">
+            Click any sample barcode above or enter an invoice number from a lining roll or customer receipt. All data is permanently stored in the cloud database.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: CUSTOMER BILLING & IN-HOUSE TAILORING POS                    -->
+    <!-- =================================================================== -->
+    <section id="tab-billing" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Customer Billing Form -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Create Customer Dress &amp; Tailoring Bill</h2>
+              <p class="text-xs text-slate-500">Record garment details, Sequined/Plain finish, units served, and link the lining batch.</p>
+            </div>
+            <button type="button" id="btnGenBillNo" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+              <i class="fa-solid fa-rotate mr-1"></i> New Bill No.
+            </button>
+          </div>
+
+          <form id="customerBillForm" class="mt-5 space-y-5">
+            <!-- Row 1: Bill No, Customer Name, Phone -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Unique Bill / Barcode No. *</label>
+                <input type="text" id="billInvoiceNo" required class="w-full px-3.5 py-2.5 bg-indigo-50/60 border border-indigo-200 rounded-xl text-sm font-mono font-bold uppercase text-indigo-900 focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Customer Name *</label>
+                <input type="text" id="billCustomerName" required placeholder="e.g., Meera Nair" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Customer Phone *</label>
+                <input type="tel" id="billCustomerPhone" required placeholder="e.g., 98470 12345" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+            </div>
+
+            <!-- Row 2: Dress Type, Units Served, Tailoring Status -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Dress / Garment Type *</label>
+                <select id="billDressType" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                  <option value="Designer Salwar Suit">Designer Salwar Suit</option>
+                  <option value="Bridal / Silk Blouse">Bridal / Silk Blouse</option>
+                  <option value="Anarkali Gown">Anarkali Gown</option>
+                  <option value="Lehenga Choli">Lehenga Choli</option>
+                  <option value="Kurti with Lining">Kurti with Lining</option>
+                  <option value="Saree Fall, Pico & Blouse">Saree Fall, Pico &amp; Blouse</option>
+                  <option value="Unstitched Dress Material">Unstitched Dress Material</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Units / Pieces Served *</label>
+                <input type="number" id="billUnits" min="1" value="1" required class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm tabular-nums focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Tailoring Order Status</label>
+                <select id="billTailoringStatus" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                  <option value="In Stitching">In Stitching (In-House)</option>
+                  <option value="Ready for Trial">Ready for Trial</option>
+                  <option value="Delivered">Delivered</option>
+                  <option value="Direct Fabric Sale">Direct Fabric Sale (No Stitching)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Row 3: Fabric Color & Sequined vs Plain -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Dress Fabric Color *</label>
+                <div class="flex items-center gap-2">
+                  <input type="color" id="billColorHex" value="#be185d" class="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white" />
+                  <input type="text" id="billColorName" required value="Rani Pink" placeholder="e.g., Emerald Green, Royal Blue" class="flex-1 px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Fabric Work: Sequined or Plain? *</label>
+                <select id="billFabricWork" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none">
+                  <option value="Sequined">✨ Sequined Fabric</option>
+                  <option value="Plain">🧵 Plain / Solid Fabric</option>
+                  <option value="Embroidered">🪡 Heavy Embroidered</option>
+                  <option value="Zari / Silk Woven">👑 Zari / Silk Woven</option>
+                  <option value="Printed">🎨 Digital / Block Printed</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Row 4: CRITICAL LINING TRACEABILITY LINK -->
+            <div class="bg-indigo-50/70 p-4 rounded-xl border border-indigo-200 space-y-3">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-bold text-indigo-900 uppercase flex items
